@@ -1,0 +1,54 @@
+name: Android-app (APK voor de website)
+on:
+  push:
+    branches: [main, "claude/**"]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: android
+  cancel-in-progress: true
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v3
+      - run: npm ci
+      - run: npm run build
+      - run: npx cap sync android
+      - name: Sleutel klaarzetten
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KS_B64" ]; then echo "::error::Secret ANDROID_KEYSTORE_B64 ontbreekt"; exit 1; fi
+          echo "$KS_B64" | base64 -d > android/app/volkov-release.jks
+      - name: APK bouwen
+        working-directory: android
+        env:
+          VOLKOV_KEYSTORE: volkov-release.jks
+          VOLKOV_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          VOLKOV_VERSION_CODE: ${{ github.run_number }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk ../ARGUS-Volkov.apk
+      - name: Versie bepalen
+        id: v
+        run: echo "tag=android-$(node -p "require('./package.json').version")-${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+      - name: Publiceren als release (vaste naam ARGUS-Volkov.apk)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ steps.v.outputs.tag }}" ARGUS-Volkov.apk \
+            --title "ARGUS Volkov Android ${{ steps.v.outputs.tag }}" \
+            --notes "Automatisch gebouwd vanaf ${{ github.sha }}. Download altijd de nieuwste via de website." \
+            --latest
