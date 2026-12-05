@@ -24,26 +24,33 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npx cap sync android
-      - name: Sleutel klaarzetten
+      - name: Sleutel klaarzetten (als geheim aanwezig)
         env:
           KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
         run: |
-          if [ -z "$KS_B64" ]; then echo "::error::Secret ANDROID_KEYSTORE_B64 ontbreekt"; exit 1; fi
-          echo "$KS_B64" | base64 -d > android/app/volkov-release.jks
+          if [ -n "$KS_B64" ]; then echo "$KS_B64" | base64 -d > android/app/volkov-release.jks; echo "SIGNED=1" >> "$GITHUB_ENV"; fi
       - name: APK bouwen
         working-directory: android
         env:
-          VOLKOV_KEYSTORE: volkov-release.jks
           VOLKOV_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           VOLKOV_VERSION_CODE: ${{ github.run_number }}
         run: |
           chmod +x gradlew
+          if [ "$SIGNED" = "1" ]; then export VOLKOV_KEYSTORE=volkov-release.jks; fi
           ./gradlew assembleRelease --no-daemon
-          cp app/build/outputs/apk/release/app-release.apk ../ARGUS-Volkov.apk
+          ls app/build/outputs/apk/release/
+          cp app/build/outputs/apk/release/app-release*.apk ../ARGUS-Volkov.apk
       - name: Versie bepalen
         id: v
         run: echo "tag=android-$(node -p "require('./package.json').version")-${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+      - name: Ongetekende APK bewaren (wordt buiten GitHub getekend)
+        if: env.SIGNED != '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-${{ steps.v.outputs.tag }}
+          path: ARGUS-Volkov.apk
       - name: Publiceren als release (vaste naam ARGUS-Volkov.apk)
+        if: env.SIGNED == '1'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
