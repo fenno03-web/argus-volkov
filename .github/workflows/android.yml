@@ -40,15 +40,17 @@ jobs:
           ./gradlew assembleRelease --no-daemon
           ls app/build/outputs/apk/release/
           cp app/build/outputs/apk/release/app-release*.apk ../ARGUS-Volkov.apk
+          cp ../ARGUS-Volkov.apk ../ARGUS-Volkov-unsigned.apk
       - name: Versie bepalen
         id: v
         run: echo "tag=android-$(node -p "require('./package.json').version")-${{ github.run_number }}" >> "$GITHUB_OUTPUT"
-      - name: Ongetekende APK bewaren (wordt buiten GitHub getekend)
+      - name: Ongetekende APK als concept-release (wordt buiten GitHub getekend)
         if: env.SIGNED != '1'
-        uses: actions/upload-artifact@v4
-        with:
-          name: unsigned-${{ steps.v.outputs.tag }}
-          path: ARGUS-Volkov.apk
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ steps.v.outputs.tag }}" ARGUS-Volkov-unsigned.apk#ARGUS-Volkov-unsigned.apk --draft \
+            --title "ONGETEKEND ${{ steps.v.outputs.tag }}" --notes "Concept: wordt getekend en dan gepubliceerd." || true
       - name: Publiceren als release (vaste naam ARGUS-Volkov.apk)
         if: env.SIGNED == '1'
         env:
