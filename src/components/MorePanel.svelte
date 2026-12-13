@@ -80,7 +80,7 @@
           <span class="grow muted small">{field.data.name || t('field_map')}</span>
           {#if presetById(field.data.preset)}<button onclick={() => onplan(presetById(field.data.preset))}>{t('field_view')}</button>{/if}
           <button onclick={() => onalign({ url: field.data.url, preset: field.data.preset, name: field.data.name, corners: field.data.corners })}>{t('field_align')}</button>
-          <button onclick={() => deleteEvent(field.id)}>{t('delete')}</button>
+          <button onclick={() => deleteEvent(field.id).catch((er) => toast(errText(er), 'alert'))}>{t('delete')}</button>
         </div>
         <label class="chk"><input type="checkbox" checked={S.field !== 'none'} onchange={(e) => set('field', e.currentTarget.checked ? 'auto' : 'none')} /> {t('field_show')}</label>
         <input type="range" min="0.2" max="1" step="0.05" value={S.fieldOpacity} oninput={(e) => set('fieldOpacity', +e.currentTarget.value)} style="padding:0;accent-color:var(--gold)" />

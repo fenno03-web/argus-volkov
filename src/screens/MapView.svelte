@@ -93,7 +93,9 @@
     if (S.field === 'none') return null;
     const e = currentField();
     const url = fieldUrl(e?.data);
-    return url && e.data.corners?.length === 4 ? { url, corners: e.data.corners } : null;
+    const cs = e?.data?.corners;
+    const ok = Array.isArray(cs) && cs.length === 4 && cs.every((c) => Array.isArray(c) && Number.isFinite(c[0]) && Number.isFinite(c[1]));
+    return url && ok ? { url, corners: cs } : null;
   });
   $effect(() => {
     const f = shownField;
@@ -141,10 +143,11 @@
   }
   function beginAlign(a) {
     panel = null; mode = null; follow = false;
-    let corners = a.corners;
+    const ok4 = (cs) => Array.isArray(cs) && cs.length === 4 && cs.every((c) => Array.isArray(c) && Number.isFinite(c[0]) && Number.isFinite(c[1]));
+    let corners = ok4(a.corners) ? a.corners : null;
     const p = a.preset && presetById(a.preset);
     if (!corners && p) {
-      corners = S.presetCorners[p.id];
+      corners = ok4(S.presetCorners[p.id]) ? S.presetCorners[p.id] : null;
       if (!corners) {
         const c = map.getCenter();
         const far = p.center && distM(c, { lng: p.center[0], lat: p.center[1] }) > 3000;
@@ -195,18 +198,25 @@
   }
 
   // ---------- players ----------
+  // server timestamps vs this phone's clock: correct for a phone whose clock is off
+  const ageMs = (ts) => Date.now() + S.skew - new Date(ts).getTime();
+  const finite = (p) => p.lat != null && p.lng != null && Number.isFinite(+p.lat) && Number.isFinite(+p.lng);
+
   function ago(ts) {
     if (!ts) return t('no_gps');
-    const s = Math.max(0, (Date.now() - new Date(ts).getTime()) / 1000);
+    const s = Math.max(0, ageMs(ts) / 1000);
     if (s < 15) return t('now');
     if (s < 90) return `${Math.round(s)}s`;
     return `${Math.round(s / 60)}m`;
   }
 
+  // every position update re-rendered every marker; only touch the DOM when it changed (battery, long games)
+  function setHtml(m, html) { if (m.html !== html) { m.html = html; m.el.innerHTML = html; } }
+
   function playerHtml(p) {
     const own = p.id === myId;
     const hit = p.status === 'hit';
-    const stale = !p.pos_at || Date.now() - new Date(p.pos_at).getTime() > 120000;
+    const stale = !p.pos_at || !(ageMs(p.pos_at) <= 120000);
     const sq = squadColor(p.squad);
     const rot = p.heading != null && !Number.isNaN(p.heading) ? p.heading : null;
     const arrow = rot !== null && !hit ? `<span class="arr" style="transform:rotate(${rot}deg)"></span>` : '';
@@ -220,7 +230,7 @@
     const seen = new Set();
     const mine = S.players[myId];
     for (const p of Object.values(S.players)) {
-      if (p.lat == null) continue;
+      if (!finite(p)) continue;
       if (S.squadOnly && p.id !== myId && mine && p.squad !== mine.squad) continue;
       seen.add(p.id);
       let m = pMarkers.get(p.id);
@@ -233,7 +243,7 @@
         pMarkers.set(p.id, m);
       }
       m.marker.setLngLat([p.lng, p.lat]);
-      m.el.innerHTML = playerHtml(p);
+      setHtml(m, playerHtml(p));
       m.el.style.zIndex = p.id === myId ? 5 : 3;
     }
     for (const [id, m] of pMarkers) if (!seen.has(id)) { m.marker.remove(); pMarkers.delete(id); }
@@ -245,7 +255,7 @@
   onDestroy(() => clearInterval(clockTimer));
   $effect(() => {
     clock;
-    for (const [id, m] of pMarkers) { const p = S.players[id]; if (p) m.el.innerHTML = playerHtml(p); }
+    for (const [id, m] of pMarkers) { const p = S.players[id]; if (p) setHtml(m, playerHtml(p)); }
   });
 
   // ---------- tactical markers + drawings ----------
@@ -257,6 +267,7 @@
     const seen = new Set();
     for (const e of Object.values(S.events)) {
       if (e.kind === 'marker') {
+        if (!finite(e.data)) continue;
         seen.add(e.id);
         let m = tMarkers.get(e.id);
         const d = mdef(e.data.type);
@@ -267,10 +278,13 @@
           const marker = new maplibregl.Marker({ element: div }).setLngLat([e.data.lng, e.data.lat]).addTo(map);
           m = { marker, el: div };
           tMarkers.set(e.id, m);
+        } else {
+          m.marker.setLngLat([e.data.lng, e.data.lat]);
         }
-        m.el.innerHTML = `<span class="tm-${e.data.type}" style="--c:${d.color}">${e.data.type === 'shell' ? shellSvg(22) : d.glyph}</span>${e.data.label ? `<em>${String(e.data.label).replace(/[&<>"]/g, '')}</em>` : ''}`;
-      } else if (e.kind === 'draw' && e.data.coords?.length >= 2) {
-        const c = e.data.coords;
+        setHtml(m, `<span class="tm-${e.data.type}" style="--c:${d.color}">${e.data.type === 'shell' ? shellSvg(22) : d.glyph}</span>${e.data.label ? `<em>${String(e.data.label).replace(/[&<>"]/g, '')}</em>` : ''}`);
+      } else if (e.kind === 'draw' && Array.isArray(e.data.coords) && e.data.coords.length >= 2) {
+        const c = e.data.coords.filter((x) => Array.isArray(x) && Number.isFinite(x[0]) && Number.isFinite(x[1]));
+        if (c.length < 2) continue;
         if (e.data.shape === 'zone' && c.length >= 3) {
           feats.push({ type: 'Feature', id: e.id, properties: { id: e.id, shape: 'zone', color: e.data.color, nogo: !!e.data.nogo },
             geometry: { type: 'Polygon', coordinates: [[...c, c[0]]] } });
@@ -314,7 +328,7 @@
   }
 
   function markerPopup(id) {
-    const e = S.events[id]; if (!e) return;
+    const e = S.events[id]; if (!e || !finite(e.data || {})) return;
     const by = S.players[e.player_id]?.name || '?';
     const time = new Date(e.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     showPopup([e.data.lng, e.data.lat],
@@ -334,7 +348,7 @@
   }
 
   function playerPopup(id) {
-    const p = S.players[id]; if (!p) return;
+    const p = S.players[id]; if (!p || !finite(p)) return;
     const d = S.myPos && id !== myId ? `${Math.round(distM(S.myPos, p))} m · ` : '';
     showPopup([p.lng, p.lat],
       `<b>${esc(p.name)}</b> ${p.squad ? `<span class="pp-muted">${esc(p.squad)}</span>` : ''}
@@ -390,8 +404,12 @@
   }
 
   const myStatus = $derived(S.players[myId]?.status || 'ok');
+  let hitBusy = false;   // a double tap in the pocket must not send hit + respawn
   async function toggleHit() {
+    if (hitBusy) return;
+    hitBusy = true;
     try { await setStatus(myStatus === 'hit' ? 'ok' : 'hit'); } catch (er) { toast(errText(er), 'alert'); }
+    finally { setTimeout(() => (hitBusy = false), 600); }
   }
 
   function toggleStyle() { S.mapStyle = S.mapStyle === 'sat' ? 'osm' : 'sat'; persist(); }
@@ -410,8 +428,13 @@
     <span class="net" class:off={!S.online} title={S.online ? 'online' : t('offline')}></span>
   </header>
 
-  {#if !S.online}<div class="banner">{t('offline')}</div>{/if}
-  {#if S.gpsError}<div class="banner">{S.gpsError}</div>{/if}
+  {#if !S.online || S.gpsError || myStatus === 'hit'}
+    <div class="banners">
+      {#if myStatus === 'hit'}<div class="hitbanner">{t('you_are_hit')}</div>{/if}
+      {#if !S.online}<div class="banner">{t('offline')}</div>{/if}
+      {#if S.gpsError}<div class="banner">{S.gpsError}</div>{/if}
+    </div>
+  {/if}
 
   <div class="fabs">
     <button class:on={follow} onclick={centerMe} title={t('follow')}>◉</button>
@@ -492,7 +515,6 @@
     <button class:on={panel === 'alerts'} onclick={() => open('alerts')}><b>!</b>{t('alerts')}</button>
     <button class:on={panel === 'more' || panel === 'replay'} onclick={() => open('more')}><b>⋯</b></button>
   </nav>
-  {#if myStatus === 'hit'}<div class="hitbanner">{t('you_are_hit')}</div>{/if}
 </div>
 
 <style>
@@ -505,7 +527,8 @@
   .sub { font-size: 12px; color: #cfd8d3; text-shadow: 0 1px 3px #000; }
   .net { width: 10px; height: 10px; border-radius: 50%; background: var(--green); box-shadow: 0 0 6px var(--green); }
   .net.off { background: var(--red); box-shadow: 0 0 6px var(--red); }
-  .banner { position: absolute; top: calc(var(--safe-top) + 56px); left: 12px; right: 12px; background: #2a0f0fe6; border: 1px solid var(--red);
+  .banners { position: absolute; top: calc(var(--safe-top) + 56px); left: 12px; right: 12px; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+  .banner { background: #2a0f0fe6; border: 1px solid var(--red);
     border-radius: 10px; padding: 8px 12px; font-size: 14px; text-align: center; }
   .fabs { position: absolute; right: 10px; top: calc(var(--safe-top) + 100px); display: flex; flex-direction: column; gap: 8px; }
   .fabs button { width: 46px; height: 46px; padding: 0; border-radius: 12px; background: #141816e6; font-size: 18px; font-weight: 700; }
@@ -519,7 +542,7 @@
   nav button em { position: absolute; top: 4px; right: 8px; background: var(--red); color: #fff; font-style: normal; border-radius: 9px; padding: 0 6px; font-size: 11px; }
   nav .hit { flex: 2; font-size: 14px !important; letter-spacing: .02em !important; background: var(--red); border-color: var(--red); color: #fff; font-weight: 900; font-size: 15px; letter-spacing: .06em; }
   nav .hit.is { background: var(--green); border-color: var(--green); color: #031; }
-  .hitbanner { position: absolute; top: calc(var(--safe-top) + 56px); left: 50%; transform: translateX(-50%); background: var(--red); color: #fff;
+  .hitbanner { align-self: center; background: var(--red); color: #fff;
     font-weight: 900; padding: 6px 14px; border-radius: 8px; letter-spacing: .08em; }
   .modebar { position: absolute; left: 10px; right: 10px; bottom: calc(var(--safe-bottom) + 80px); display: flex; gap: 8px; align-items: center;
     background: var(--panel); border: 1px solid var(--gold); border-radius: 12px; padding: 8px 8px 8px 14px; }

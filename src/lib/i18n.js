@@ -28,6 +28,8 @@ const D = {
     battery: 'batterij', status_ok: 'actief', status_hit: 'geraakt',
     play: 'Afspelen', pause: 'Pauze', speed: 'Snelheid', loading: 'Laden...', no_tracks: 'Nog geen routes opgenomen.',
     offline: 'Geen verbinding, opnieuw proberen...', gps_off: 'GPS uit of geweigerd',
+    gps_denied: 'Locatie geweigerd: zet locatie aan voor deze app in je instellingen', gps_searching: 'GPS-signaal zoeken...',
+    you: 'jij', crash: 'Er ging iets mis.', reload: 'Opnieuw laden',
     bg_title: 'ARGUS Volkov', bg_msg: 'Je positie wordt gedeeld met je team.',
     keep_open: 'Op iPhone in de browser: houd het scherm aan voor live positie.',
     m_enemy: 'Vijand', m_objective: 'Objective', m_flag: 'Vlag', m_intel: 'Intel', m_rally: 'Rally point', m_medic: 'Medic', m_danger: 'Gevaar', m_base: 'Basis', m_shell: 'Schelp',
@@ -69,6 +71,8 @@ const D = {
     battery: 'battery', status_ok: 'active', status_hit: 'hit',
     play: 'Play', pause: 'Pause', speed: 'Speed', loading: 'Loading...', no_tracks: 'No routes recorded yet.',
     offline: 'No connection, retrying...', gps_off: 'GPS off or denied',
+    gps_denied: 'Location denied: allow location for this app in your settings', gps_searching: 'Searching for GPS signal...',
+    you: 'you', crash: 'Something went wrong.', reload: 'Reload',
     bg_title: 'ARGUS Volkov', bg_msg: 'Your position is shared with your team.',
     keep_open: 'On iPhone in the browser: keep the screen on for live position.',
     m_enemy: 'Enemy', m_objective: 'Objective', m_flag: 'Flag', m_intel: 'Intel', m_rally: 'Rally point', m_medic: 'Medic', m_danger: 'Danger', m_base: 'Base', m_shell: 'Shell',
@@ -95,6 +99,6 @@ export function errText(e) {
   const m = String(e?.message || e || '');
   const k = m.match(/VOLKOV_([A-Z_]+)/);
   if (k) return t('err_' + k[1]);
-  if (/fetch|network|Failed/i.test(m)) return t('err_net');
+  if (/fetch|network|Failed|abort|timeout|timed out|Load failed/i.test(m)) return t('err_net');
   return m;
 }

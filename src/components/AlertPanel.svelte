@@ -10,13 +10,17 @@
   let squadOnly = $state(false);
   const mySquad = $derived(S.players[S.session.player_id]?.squad || S.profile.squad || '');
 
+  let busy = false;   // double tap = one alert, not two
   async function fire(a) {
+    if (busy) return;
+    busy = true;
     buzz(false);
     try {
       await sendEvent('alert', { alert: a, squad: squadOnly && mySquad ? mySquad : null, lat: S.myPos?.lat, lng: S.myPos?.lng });
       toast('✓ ' + t('a_' + a));
       onclose();
     } catch (e) { toast(errText(e), 'alert'); }
+    finally { busy = false; }
   }
 </script>
 

@@ -12,7 +12,7 @@
 
   function ago(ts) {
     if (!ts) return t('no_gps');
-    const s = (Date.now() - new Date(ts).getTime()) / 1000;
+    const s = (Date.now() + S.skew - new Date(ts).getTime()) / 1000;
     if (s < 15) return t('now');
     if (s < 90) return `${Math.round(s)}s`;
     return `${Math.round(s / 60)}m`;
@@ -21,7 +21,7 @@
   const list = $derived(Object.values(S.players).sort((a, b) => {
     const as = a.squad === mySquad ? 0 : 1, bs = b.squad === mySquad ? 0 : 1;
     if (a.id === myId) return -1; if (b.id === myId) return 1;
-    return as - bs || (a.squad || '').localeCompare(b.squad || '') || a.name.localeCompare(b.name);
+    return as - bs || (a.squad || '').localeCompare(b.squad || '') || String(a.name || '').localeCompare(String(b.name || ''));
   }));
 </script>
 
@@ -30,7 +30,7 @@
     <button class="p" class:hit={p.status === 'hit'} disabled={p.lat == null} onclick={() => onfly(p)}>
       <i style="background:{squadColor(p.squad)}"></i>
       <span class="grow">
-        <b>{p.name}</b>{#if p.id === myId} <span class="muted">(jij)</span>{/if}
+        <b>{p.name}</b>{#if p.id === myId} <span class="muted">({t('you')})</span>{/if}
         <small>{#if isBoches(p.squad)}{@html shellSvg(11)} {/if}{p.squad || '—'} · {p.role ? t('r_' + p.role) : ''}</small>
       </span>
       <span class="r">

@@ -8,6 +8,7 @@ const BackgroundGeolocation = registerPlugin('BackgroundGeolocation');
 const native = Capacitor.isNativePlatform();
 
 let watchId = null, webWatch = null, wakeLock = null, battTimer = null, battery = null;
+let run = 0; // bumps on start/stop: a slow start that finishes after stop must undo itself
 
 async function readBattery() {
   try {
@@ -22,20 +23,20 @@ async function readBattery() {
 }
 
 function onFix(lat, lng, acc, heading) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
   const prev = S.myPos;
   if (heading == null || Number.isNaN(heading)) heading = prev?.heading ?? null;
   S.myPos = { lat, lng, acc, heading };
+  S.myPosAt = Date.now();
   S.gpsError = null;
   sendPosition(S.myPos, battery);
 }
 
 async function keepAwake() {
-  try {
-    if (!native && 'wakeLock' in navigator) {
-      wakeLock = await navigator.wakeLock.request('screen');
-      document.addEventListener('visibilitychange', reAwake);
-    }
-  } catch { /* not allowed */ }
+  if (native || !('wakeLock' in navigator)) return;
+  document.removeEventListener('visibilitychange', reAwake);
+  document.addEventListener('visibilitychange', reAwake);
+  try { wakeLock = await navigator.wakeLock.request('screen'); } catch { /* not allowed (yet) */ }
 }
 async function reAwake() {
   if (document.visibilityState === 'visible' && webWatch !== null) {
@@ -43,11 +44,21 @@ async function reAwake() {
   }
 }
 
+// Denied is permanent until the user changes it; timeouts / no signal are temporary.
+function webGpsError(err) {
+  if (err?.code === 1) S.gpsError = t('gps_denied');
+  else if (!S.myPos || Date.now() - S.myPosAt > 30000) S.gpsError = t('gps_searching');
+}
+
 export async function startTracking() {
-  await readBattery();
+  const r = ++run;
+  clearInterval(battTimer);
   battTimer = setInterval(readBattery, 60000);
+  readBattery();
   if (native) {
-    watchId = await BackgroundGeolocation.addWatcher(
+    let id;
+    try {
+      id = await BackgroundGeolocation.addWatcher(
       {
         backgroundTitle: t('bg_title'),
         backgroundMessage: t('bg_msg'),
@@ -56,14 +67,22 @@ export async function startTracking() {
         distanceFilter: 2
       },
       (loc, err) => {
-        if (err) { S.gpsError = t('gps_off'); return; }
-        onFix(loc.latitude, loc.longitude, loc.accuracy, loc.bearing);
+        if (r !== run) return;
+        if (err) { S.gpsError = err.code === 'NOT_AUTHORIZED' ? t('gps_denied') : t('gps_off'); return; }
+        if (loc) onFix(loc.latitude, loc.longitude, loc.accuracy, loc.bearing);
       }
-    );
+      );
+    } catch {
+      if (r === run) S.gpsError = t('gps_off');
+      return;
+    }
+    if (r !== run) { try { await BackgroundGeolocation.removeWatcher({ id }); } catch { /* ignore */ } return; }
+    watchId = id;
   } else if ('geolocation' in navigator) {
+    if (webWatch !== null) navigator.geolocation.clearWatch(webWatch);
     webWatch = navigator.geolocation.watchPosition(
-      (p) => onFix(p.coords.latitude, p.coords.longitude, p.coords.accuracy, p.coords.heading),
-      () => (S.gpsError = t('gps_off')),
+      (p) => { if (r === run) onFix(p.coords.latitude, p.coords.longitude, p.coords.accuracy, p.coords.heading); },
+      (err) => { if (r === run) webGpsError(err); },
       { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 }
     );
     keepAwake();
@@ -73,11 +92,15 @@ export async function startTracking() {
 }
 
 export async function stopTracking() {
-  clearInterval(battTimer);
-  if (watchId) { try { await BackgroundGeolocation.removeWatcher({ id: watchId }); } catch { /* ignore */ } watchId = null; }
+  run++;
+  clearInterval(battTimer); battTimer = null;
+  S.gpsError = null; S.myPos = null; S.myPosAt = 0;
   if (webWatch !== null) { navigator.geolocation.clearWatch(webWatch); webWatch = null; }
-  try { await wakeLock?.release(); } catch { /* ignore */ }
   document.removeEventListener('visibilitychange', reAwake);
+  const id = watchId, wl = wakeLock;
+  watchId = null; wakeLock = null;
+  if (id) { try { await BackgroundGeolocation.removeWatcher({ id }); } catch { /* ignore */ } }
+  try { await wl?.release(); } catch { /* ignore */ }
 }
 
 /** One-off position for the lobby (nearby games / new game location). */
