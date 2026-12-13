@@ -213,7 +213,7 @@
       <p class="muted small">{t('codeword_hint')}</p>
       <div class="row">
         <button onclick={() => (view = 'home')}>{t('back')}</button>
-        <button class="primary grow" disabled={busy} onclick={doCreate}>{busy ? t('creating') : t('start')}</button>
+        <button class="primary grow" disabled={busy || newGame.codeword.trim().length < 6} onclick={doCreate}>{busy ? t('creating') : t('start')}</button>
       </div>
     </section>
   {:else if view === 'join' && game}
@@ -258,7 +258,7 @@
       <p class="muted small">{t('codeword_hint')}</p>
       <div class="row">
         <button onclick={() => (view = 'join')}>{t('back')}</button>
-        <button class="primary grow" disabled={busy} onclick={doAddSide}>{t('start')}</button>
+        <button class="primary grow" disabled={busy || newSide.codeword.trim().length < 6} onclick={doAddSide}>{t('start')}</button>
       </div>
     </section>
   {/if}
