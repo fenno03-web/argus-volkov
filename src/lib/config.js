@@ -3,7 +3,7 @@
 export const SUPABASE_URL = 'https://nxlozepwjjfxxxmcadnq.supabase.co';
 export const SUPABASE_KEY = 'sb_publishable_ZWzmO6NzE8zTTEnlgp1-lQ_LhdUFKpY';
 export const WEB_URL = 'https://fenno03-web.github.io/argus-volkov/';
-export const VERSION = '0.1.0';
+export const VERSION = '0.2.0';
 
 export const FACTION_COLORS = [
   { name: 'Geel', color: '#e3b341' },

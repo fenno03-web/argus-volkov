@@ -29,6 +29,7 @@ export function addOverlayLayers(map) {
   map.addSource('draft', { type: 'geojson', data: empty });
   map.addSource('replay', { type: 'geojson', data: empty });
   map.addSource('acc', { type: 'geojson', data: empty });
+  map.addSource('nav', { type: 'geojson', data: empty });
 
   map.addLayer({ id: 'acc-fill', type: 'fill', source: 'acc', paint: { 'fill-color': '#4cc3ff', 'fill-opacity': 0.08 } });
   map.addLayer({ id: 'draw-fill', type: 'fill', source: 'draw', filter: ['==', ['get', 'shape'], 'zone'],
@@ -44,6 +45,8 @@ export function addOverlayLayers(map) {
     paint: { 'line-color': '#ffffff', 'line-width': 3, 'line-dasharray': [2, 1] } });
   map.addLayer({ id: 'draft-pts', type: 'circle', source: 'draft', filter: ['==', ['geometry-type'], 'Point'],
     paint: { 'circle-radius': 6, 'circle-color': '#fff', 'circle-stroke-color': '#000', 'circle-stroke-width': 2 } });
+  map.addLayer({ id: 'nav-line', type: 'line', source: 'nav', layout: { 'line-cap': 'round' },
+    paint: { 'line-color': '#e3b341', 'line-width': 3, 'line-opacity': 0.9, 'line-dasharray': [1, 2] } });
   map.addLayer({ id: 'replay-line', type: 'line', source: 'replay', filter: ['==', ['geometry-type'], 'LineString'],
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: { 'line-color': ['get', 'color'], 'line-width': 3, 'line-opacity': 0.75 } });
