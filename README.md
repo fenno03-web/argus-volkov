@@ -16,6 +16,12 @@ alleen bereikbaar via RPC-functies met kant-token), Capacitor 8 voor iPhone en A
 - Replay-timelapse van het spel
 - Nachtmodus (rood), satelliet/kaart, NL/EN
 
+## Ronde 2 (v0.2.0)
+- Kompas: tik een marker of teamgenoot -> Kompas. Grote pijl + afstand + richting, live met GPS en telefoonkompas
+  (iPhone vraagt toestemming). Zonder kompas: noord-boven-pijl. Stoppen met STOP.
+- Team onthouden op deze telefoon (kant, kleur, squad, naam, rol; geen codewoord): volgende spel met "Doorgaan als ...",
+  kant wordt vanzelf gekozen. Vergeten via de knop op het startscherm.
+
 ## Ontwikkelen
 ```bash
 npm install

@@ -2,10 +2,10 @@
   import { onMount } from 'svelte';
   import { S, persist, toast } from '../lib/store.svelte.js';
   import { t, errText } from '../lib/i18n.js';
-  import { nearby, gameInfo, createGame, addFaction, joinFaction, enter } from '../lib/api.js';
+  import { nearby, gameInfo, createGame, addFaction, joinFaction, enter, forgetTeam, teamFaction } from '../lib/api.js';
   import { getOnce } from '../lib/geo.js';
   import { FACTION_COLORS, ROLES, VERSION } from '../lib/config.js';
-  import { isBoches } from '../lib/boches.js';
+  import { isBoches, shellSvg } from '../lib/boches.js';
 
   // easter egg: tap the logo 7 times
   let taps = 0, tapTimer, crest = $state(false);
@@ -29,7 +29,7 @@
   let codeword = $state('');
   let autoWord = null;
 
-  let newGame = $state({ name: 'Skirm', faction: 'Geel', color: '#e3b341', codeword: '' });
+  let newGame = $state({ name: 'Skirm', faction: S.team?.faction || 'Geel', color: S.team?.color || '#e3b341', codeword: '' });
   let newSide = $state({ name: 'Rood', color: '#d64545', codeword: '' });
 
   onMount(async () => {
@@ -45,6 +45,23 @@
     locating = false;
     if (here) refreshNearby();
   });
+
+  // ---------- saved team (this phone only) ----------
+  const teamLabel = $derived(S.team ? (S.team.squad || S.team.faction) : '');
+  const teamGame = $derived.by(() => {
+    if (!S.team) return null;
+    for (const g of games) { const f = teamFaction(g.factions); if (f) return { g, f }; }
+    return null;
+  });
+  const gameTeam = $derived(game ? teamFaction(game.factions) : null);
+  function useTeam() {
+    const tm = S.team; if (!tm) return;
+    S.profile = { name: tm.name || S.profile.name, squad: tm.squad ?? S.profile.squad, role: tm.role || S.profile.role };
+    persist();
+  }
+  function continueNearby() { useTeam(); openGame(teamGame.g.code, teamGame.f.id || null); }
+  function addTeamSide() { newSide = { name: S.team.faction, color: S.team.color, codeword: '' }; view = 'addside'; }
+  function doForget() { forgetTeam(); toast(t('team_forgotten')); }
 
   async function refreshNearby() {
     try { games = await nearby(here.lat, here.lng); } catch { games = []; }
@@ -62,7 +79,7 @@
     try {
       const g = await gameInfo(c.trim().toUpperCase());
       if (!g) throw new Error('VOLKOV_NO_GAME');
-      game = g; pick = preselect || (g.factions.length === 1 ? g.factions[0].id : null);
+      game = g; pick = preselect || teamFaction(g.factions)?.id || (g.factions.length === 1 ? g.factions[0].id : null);
       codeword = autoWord || '';
       view = 'join';
     } catch (e) { toast(errText(e), 'alert'); }
@@ -115,6 +132,23 @@
   <p class="tag muted">{t('tagline')}</p>
 
   {#if view === 'home'}
+    {#if S.team}
+      <section class="team" style="--tc:{S.team.color}">
+        <h3>{t('team_saved')}</h3>
+        <div class="trow">
+          <i></i>
+          <span class="grow">
+            <b>{#if isBoches(S.team.squad)}{@html shellSvg(14)} {/if}{teamLabel}</b>
+            <span class="muted small">{[S.team.faction, S.team.name, S.team.role && t('r_' + S.team.role)].filter(Boolean).join(' · ')}</span>
+          </span>
+          <button class="forget" onclick={doForget}>{t('team_forget')}</button>
+        </div>
+        {#if teamGame}
+          <button class="primary wide go" onclick={continueNearby}>{t('team_continue')} {teamLabel} <small>· {t('team_in')} {teamGame.g.name}</small></button>
+        {/if}
+        <p class="muted small hint">{t('team_hint')}</p>
+      </section>
+    {/if}
     <section>
       <label for="nm">{t('name')}</label>
       <input id="nm" bind:value={S.profile.name} maxlength="30" autocomplete="nickname" onchange={persist} />
@@ -199,8 +233,13 @@
       <input id="cw2" bind:value={codeword} maxlength="40" autocomplete="off" onkeydown={(e) => e.key === 'Enter' && doJoin()} />
       <div class="row">
         <button onclick={() => (view = 'home')}>{t('back')}</button>
-        <button class="primary grow" disabled={busy || !pick || codeword.length < 3} onclick={doJoin}>{busy ? t('creating') : t('join')}</button>
+        <button class="primary grow" disabled={busy || !pick || codeword.length < 3} onclick={doJoin}>
+          {#if busy}{t('creating')}{:else if S.team && gameTeam && pick === gameTeam.id}{t('team_continue')} {teamLabel}{:else}{t('join')}{/if}
+        </button>
       </div>
+      {#if S.team && !gameTeam}
+        <button class="wide teamside" style="--tc:{S.team.color}" onclick={addTeamSide}><i></i> {S.team.faction} {t('team_add_side')}</button>
+      {/if}
       <button class="wide" onclick={() => (view = 'addside')}>+ {t('add_side')}</button>
     </section>
   {:else if view === 'addside' && game}
@@ -251,5 +290,15 @@
   .row :global(button) { white-space: nowrap; }
   .row { margin-top: 12px; }
   .ver { text-align: center; margin-top: 18px; }
+  .team { border-color: color-mix(in srgb, var(--tc) 55%, var(--line)); }
+  .trow { display: flex; align-items: center; gap: 10px; }
+  .trow i, .teamside i { flex: none; width: 16px; height: 16px; border-radius: 50%; background: var(--tc); box-shadow: 0 0 0 2px #000; display: inline-block; }
+  .trow b { display: block; font-size: 17px; }
+  .trow b :global(.shell) { vertical-align: -2px; }
+  .forget { padding: 8px 10px; font-size: 13px; }
+  .go { font-size: 17px; padding: 14px; }
+  .go small { font-weight: 600; opacity: .75; }
+  .hint { margin: 10px 0 0; }
+  .teamside { display: flex; align-items: center; justify-content: center; gap: 8px; }
   .lbl { font-size: 13px; color: var(--muted); margin: 12px 0 6px; text-transform: uppercase; letter-spacing: .06em; }
 </style>

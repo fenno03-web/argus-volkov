@@ -16,6 +16,7 @@ export const S = $state({
   mapStyle: saved.mapStyle || 'sat',
   presetCorners: saved.presetCorners || {}, // preset id -> last aligned corners
   profile: saved.profile || { name: '', squad: '', role: 'rifleman' },
+  team: saved.team || null,       // last used team on this phone: { faction, color, name, squad, role, game:{code,name}, at }
   session: saved.session || null, // { token, player_id, faction:{id,name,color}, game:{id,code,name,lat,lng} }
   // live (not persisted)
   players: {},   // id -> player
@@ -32,7 +33,7 @@ export function persist() {
   try {
     localStorage.setItem(KEY, JSON.stringify({
       lang: S.lang, night: S.night, speech: S.speech, eggs: S.eggs, field: S.field, fieldOpacity: S.fieldOpacity, mapStyle: S.mapStyle, presetCorners: S.presetCorners,
-      profile: S.profile, session: S.session
+      profile: S.profile, team: S.team, session: S.session
     }));
   } catch { /* storage unavailable */ }
 }

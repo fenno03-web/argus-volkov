@@ -4,7 +4,7 @@
   import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
   import { S, persist, toast } from '../lib/store.svelte.js';
   import { t, errText } from '../lib/i18n.js';
-  import { startSync, stopSync, sendEvent, deleteEvent, setStatus } from '../lib/api.js';
+  import { startSync, stopSync, sendEvent, deleteEvent, setStatus, rememberTeam } from '../lib/api.js';
   import { startTracking, stopTracking, distM } from '../lib/geo.js';
   import { baseStyle, addOverlayLayers, circle, squadColor } from '../lib/mapstyle.js';
   import { MARKERS, DRAW_COLORS } from '../lib/config.js';
@@ -16,6 +16,8 @@
   import AlertPanel from '../components/AlertPanel.svelte';
   import MorePanel from '../components/MorePanel.svelte';
   import Replay from '../components/Replay.svelte';
+  import Compass from '../components/Compass.svelte';
+  import { C, navigateTo, stopNavigate, targetInfo } from '../lib/compass.svelte.js';
 
   let el;
   let map = $state(null);
@@ -60,6 +62,7 @@
       map.on('mouseenter', id, () => (map.getCanvas().style.cursor = 'pointer'));
       map.on('mouseleave', id, () => (map.getCanvas().style.cursor = ''));
     }
+    if (!S.team) { rememberTeam(); persist(); }  // players already in a game before this version
     startSync();
     startTracking();
   });
@@ -67,6 +70,7 @@
   onDestroy(() => {
     stopSync();
     stopTracking();
+    stopNavigate();
     map?.remove();
   });
 
@@ -178,6 +182,18 @@
     }
   });
 
+  // ---------- compass: dashed line from me to the target ----------
+  $effect(() => {
+    if (!ready) return;
+    const p = S.myPos, tg = C.target ? targetInfo() : null;
+    const feats = p && tg ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [[p.lng, p.lat], [tg.lng, tg.lat]] } }] : [];
+    map.getSource('nav')?.setData({ type: 'FeatureCollection', features: feats });
+  });
+  function centerOn(tg) {
+    follow = false;
+    map.easeTo({ center: [tg.lng, tg.lat], zoom: Math.max(map.getZoom(), 17) });
+  }
+
   // ---------- players ----------
   function ago(ts) {
     if (!ts) return t('no_gps');
@@ -287,6 +303,10 @@
     bind?.(popup.getElement());
   }
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  function navBtn(root, kind, id) {
+    root.querySelector('[data-nav]')?.addEventListener('click', () => { navigateTo(kind, id); popup?.remove(); });
+  }
+  const navHtml = () => `<button class="pp-nav" data-nav>➤ ${t('nav_to')}</button>`;
   function delBtn(root, id) {
     root.querySelector('[data-del]')?.addEventListener('click', async () => {
       try { await deleteEvent(id); popup?.remove(); } catch (er) { toast(errText(er), 'alert'); }
@@ -300,7 +320,8 @@
     showPopup([e.data.lng, e.data.lat],
       `<b>${t('m_' + e.data.type)}</b>${e.data.label ? `<div>${esc(e.data.label)}</div>` : ''}
        <div class="pp-muted">${t('placed_by')} ${esc(by)} · ${time}</div>
-       <button class="pp-del" data-del>${t('delete')}</button>`, (r) => delBtn(r, id));
+       ${navHtml()}
+       <button class="pp-del" data-del>${t('delete')}</button>`, (r) => { navBtn(r, 'marker', id); delBtn(r, id); });
   }
 
   function drawingPopup(ev) {
@@ -318,7 +339,8 @@
     showPopup([p.lng, p.lat],
       `<b>${esc(p.name)}</b> ${p.squad ? `<span class="pp-muted">${esc(p.squad)}</span>` : ''}
        <div>${p.role ? t('r_' + p.role) : ''} · ${p.status === 'hit' ? t('status_hit') : t('status_ok')}</div>
-       <div class="pp-muted">${d}${t('last_seen')} ${ago(p.pos_at)}${p.battery != null ? ` · ${p.battery}%` : ''}</div>`);
+       <div class="pp-muted">${d}${t('last_seen')} ${ago(p.pos_at)}${p.battery != null ? ` · ${p.battery}%` : ''}</div>
+       ${id !== myId ? navHtml() : ''}`, (r) => navBtn(r, 'player', id));
   }
 
   // ---------- map interaction ----------
@@ -432,6 +454,8 @@
     </div>
   {/if}
 
+  {#if C.target && !mode && !align && !pending}<Compass oncenter={centerOn} />{/if}
+
   {#if pending}
     <div class="sheet">
       <input bind:value={markerLabel} placeholder={t('label')} maxlength="40" />
@@ -542,5 +566,6 @@
   :global(.fhandle) { width: 26px; height: 26px; border-radius: 50%; background: #e3b341; border: 3px solid #000; box-shadow: 0 0 0 2px #e3b341; cursor: grab; }
   :global(.fhandle.move) { width: 36px; height: 36px; background: #000c; color: #e3b341; display: grid; place-items: center; font-size: 20px; }
   :global(.pp-muted) { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  :global(.pp-nav) { margin-top: 8px; padding: 10px; font-size: 15px; width: 100%; font-weight: 800; color: #111; background: var(--gold); border-color: var(--gold); }
   :global(.pp-del) { margin-top: 8px; padding: 6px 10px; font-size: 13px; width: 100%; }
 </style>

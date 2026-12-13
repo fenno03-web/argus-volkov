@@ -31,11 +31,38 @@ export async function enter(token) {
   const r = await rpc('volkov_hello', { p_token: token, p_player: prev, p_name: p.name, p_squad: p.squad, p_role: p.role });
   S.session = { token, player_id: r.player_id, faction: r.faction, game: r.game };
   S.players = {}; S.events = {}; S.unread = 0;
+  rememberTeam();
   persist();
   return S.session;
 }
 
+/** Remember this phone's team setup so the next game is one tap (no codeword, no backend). */
+export function rememberTeam() {
+  const s = S.session, p = S.profile;
+  if (!s?.faction) return;
+  S.team = { faction: s.faction.name, color: s.faction.color, name: p.name, squad: p.squad, role: p.role,
+    game: { code: s.game?.code, name: s.game?.name }, at: new Date().toISOString() };
+}
+
+export function forgetTeam() {
+  S.team = null;
+  S.profile = { name: '', squad: '', role: 'rifleman' };
+  persist();
+}
+
+/** Faction in a game that matches the saved team: same name, else the only one with the same colour. */
+export function teamFaction(factions) {
+  const tm = S.team;
+  if (!tm || !factions?.length) return null;
+  const n = (x) => String(x || '').trim().toLowerCase();
+  const byName = factions.find((f) => n(f.name) === n(tm.faction));
+  if (byName) return byName;
+  const byColor = factions.filter((f) => n(f.color) === n(tm.color));
+  return byColor.length === 1 ? byColor[0] : null;
+}
+
 export async function updateProfile() {
+  if (S.team && S.session) rememberTeam();
   persist();
   if (!S.session) return;
   const p = S.profile;
