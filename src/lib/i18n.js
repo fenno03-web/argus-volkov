@@ -13,7 +13,7 @@ const D = {
     pick_side: 'Kies je kant', add_side: 'Nieuwe kant toevoegen', back: 'Terug', cancel: 'Annuleren',
     start: 'Start', creating: 'Bezig...', need_name: 'Vul eerst je naam in.',
     err_BAD_CODEWORD: 'Verkeerd codewoord.', err_NO_GAME: 'Spel niet gevonden.', err_FACTION_EXISTS: 'Die kant bestaat al.',
-    err_INVALID: 'Vul alle velden in (codewoord minimaal 3 tekens).', err_BAD_TOKEN: 'Je toegang is verlopen, doe opnieuw mee.',
+    err_INVALID: 'Vul alle velden in (codewoord minimaal 6 tekens).', err_BAD_TOKEN: 'Je toegang is verlopen, doe opnieuw mee.',
     err_net: 'Geen verbinding.',
     // map
     team: 'Team', chat: 'Chat', alerts: 'Alerts', more: 'Meer', hit: 'GERAAKT', respawn: 'RESPAWN', you_are_hit: 'Je bent geraakt',
@@ -57,7 +57,7 @@ const D = {
     pick_side: 'Pick your side', add_side: 'Add a new side', back: 'Back', cancel: 'Cancel',
     start: 'Start', creating: 'Working...', need_name: 'Enter your name first.',
     err_BAD_CODEWORD: 'Wrong codeword.', err_NO_GAME: 'Game not found.', err_FACTION_EXISTS: 'That side already exists.',
-    err_INVALID: 'Fill in all fields (codeword at least 3 characters).', err_BAD_TOKEN: 'Your access expired, join again.',
+    err_INVALID: 'Fill in all fields (codeword at least 6 characters).', err_BAD_TOKEN: 'Your access expired, join again.',
     err_net: 'No connection.',
     team: 'Team', chat: 'Chat', alerts: 'Alerts', more: 'More', hit: 'HIT', respawn: 'RESPAWN', you_are_hit: 'You are hit',
     mode_marker: 'Marker', mode_line: 'Line', mode_zone: 'Zone', done: 'Done', undo: 'Undo',
